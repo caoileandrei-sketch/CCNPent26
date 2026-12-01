@@ -1,0 +1,229 @@
+EIGRP
+
+C1
+
+conf t
+ip routing
+router eigrp 100
+	network 10.2.1.0 0.0.0.255
+	network 10.2.2.0 0.0.0.255
+	network 192.168.1.128 0.0.0.31
+	network 10.1.4.4 0.0.0.3
+end
+
+
+OSPF
+
+conf t
+ip routing
+router ospf 1
+	network 10.2.1.0 0.0.0.255 area 0
+	network 10.2.2.0 0.0.0.255 area 0
+	network 192.168.1.128 0.0.0.31 area 0
+	network 10.1.4.4 0.0.0.3 area 0
+end
+
+BGP
+
+conf t
+ip routing
+router bgp 65000
+	bgp log-neighbor-changes
+	neighbor 10.1.4.5 remote-as 4
+	address-family ipv4
+		neighbor 10.1.4.5 activate
+		network 10.2.1.0 255.255.255.0
+		network 10.2.2.0 255.255.255.0
+		network 192.168.1.128 255.255.255.224
+		network 10.1.4.4 255.255.255.252
+end
+
+
+Multiaddress EIGRP
+
+~~~
+!@R4
+conf t
+ router eigrp CCNPLEVEL 
+ address-family ipv4 unicast autonomous-system 100
+  network 10.1.4.8 0.0.0.3
+  network 10.1.4.4 0.0.0.3
+  topology base
+   no auto-summary
+   eigrp router-id 10.1.4.9
+  end
+~~~
+
+~~~
+!@C1
+config t
+ router eigrp CCNPLEVEL 
+ address-family ipv4 unicast autonomous-system 100
+  network 10.1.4.4 0.0.0.3
+  network 10.2.1.0 0.0.0.255
+  network 10.2.2.0 0.0.0.255
+  network 192.168.1.128 0.0.0.31
+    topology base
+   no auto-summary
+   eigrp router-id 10.1.4.10
+  end
+~~~
+
+~~~
+!@C2
+conf t
+ router eigrp CCNPLEVEL 
+ address-family ipv4 unicast autonomous-system 100
+  network 10.1.4.8 0.0.0.3
+  network 10.2.1.0 0.0.0.255
+  network 10.2.2.0 0.0.0.255
+  network 192.168.1.128 0.0.0.31
+    topology base
+   no auto-summary
+   eigrp router-id 10.1.4.11
+  end
+~~~
+
+
+
+!@R5
+conf t
+ router ospf 1
+  router-id 5.5.5.5
+  exit
+ int lo5
+  ip ospf 1 area 352
+  exit
+ int e1/2
+  ip ospf 1 area 352
+ int e1/3
+  ip ospf 1 area 352
+  end
+
+
+!@R6
+conf t
+ router ospf 1
+  router-id 6.6.6.6
+  exit
+ int lo6
+  ip ospf 1 area 26
+  exit
+ int e1/2
+  ip ospf 1 area 26
+  end
+
+
+config t
+ router bgp 25
+  bgp log-neighbor-changes
+  neighbor 25.2.5.2 remote-as 25
+  neighbor 35.3.5.3 remote-as 34
+  neighbor 45.4.5.4 remote-as 34
+  address-family ipv4
+   network 8.8.8.8 mask 255.255.255.255
+   network 55.55.55.55 mask 255.255.255.255
+   network 25.2.5.0 mask 255.255.255.0
+   network 35.3.5.0 mask 255.255.255.0
+   network 45.4.5.0 mask 255.255.255.0
+end
+
+!@I2 - PLDT
+config t
+ router bgp 25
+ bgp log-neighbor-changes
+ neighbor 25.2.5.5 remote-as 25
+ neighbor 32.3.2.3  remote-as 34
+ neighbor 24.2.4.4  remote-as 34
+ neighbor 207.7.7.1  remote-as 1
+ address-family ipv4
+  network 22.22.22.22 mask 255.255.255.255
+  network 25.2.5.0 mask 255.255.255.0
+  network 32.3.2.0 mask 255.255.255.0
+  network 24.2.4.0 mask 255.255.255.0
+  network 207.7.7.0 mask 255.255.255.0
+  end
+
+
+
+conf t
+router bgp 25
+neighbor 32.3.2.3 as-override
+neighbor 24.2.4.4 as-override
+end
+
+
+
+
+BGP Attributes
+Weight
+!R1
+conf t
+access-list 51 permit host 51.51.51.51
+access-list 53 permit host 53.53.53.53
+
+route-map ISP1for51 permit 10
+match ip address 51
+set weight 51
+route-map ISP1for51 permit 20
+
+route-map ISP1for53 permit 10
+match ip address 53
+set weight 53
+route-map ISP1for53 permit 20
+
+router bgp 1
+neighbor 209.9.9.3 route-map ISPfor53 in
+neighbor 208.8.8.4 route-map ISPfor51 in
+end
+clear ip bgp * soft
+
+
+remove Route-Map
+router bgp 1
+neighbor 209.9.9.3 route-map ISPfor53 in
+neighbor 208.8.8.4 route-map ISPfor51 in
+end
+clear ip bgp * soft
+
+
+
+!R1
+conf t
+access-list 54 permit host 54.54.54.54
+access-list 55 permit host 55.55.55.55
+
+route-map ISP1for54 permit 10
+match ip address 54
+set weight 54
+route-map ISP1for51 permit 20
+
+route-map ISP1for55 permit 10
+match ip address 55
+set weight 55
+route-map ISP1for55 permit 20
+
+router bgp 1
+neighbor 209.9.9.3 route-map ISPfor55 in
+neighbor 208.8.8.4 route-map ISPfor54 in
+end
+clear ip bgp * soft
+
+
+
+
+
+
+
+!R2
+
+conf t
+ip prefix-list NOLOOP seq 10 deny 10.10.8.0/22 ge 24
+ip prefix-list NOLOOP seq 20 deny 10.10.32.0/22 ge 25
+ip prefix-list NOLOOP seq 30 permit 0.0.0.0/0 le 32
+!
+
+router ospf 1
+area 0 filter-list prefix NOLOOP in
+end
+
