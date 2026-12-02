@@ -1,0 +1,381 @@
+!R3
+conf t
+int e1/2
+ ip ospf network point-to-point
+ ip ospf hello-interval 15
+ ip ospf dead-interval 60
+ end
+ 
+ 
+ !R2
+ conf t
+ router ospf 1
+ area 26 stub no-summary
+ end
+ 
+ 2001:db8::/64 - Documentation
+ ::/0 - Default Gateway
+ fe80::a:0:0:f/10 - Link-Local (NDP)
+ fd00:0:0:3000::/64 - Unique-Local (Reserved)
+ ::1/128 - Loopback
+ ff00::beef:a00a:aa0:0:0/12 - Multicast
+ 
+ /58 - 4, 3rd, 4i
+ /42 - 3, 3rd, 4i
+ /97 - 7, 1st, 8i
+ /126 - 8, 4th, 4i
+ 
+ 4 offices = 2 bits
+ network add - fd00:2::/88
+ fd00:0002:0000:0000:0000:0000:0000:0000/88 [6, 1st, 1i]
+ 1st fd00:2::/90
+ 2nd fd00:2::40:0:0/90
+  3rd fd00:2::80:0:0/90
+  4th  fd00:2::C0:0:0/90
+  
+ 
+ 
+First fd00:3:0:33::1401/118
+Last fd00:3:0:33::14ff/118
+
+!R2
+conf t
+ipv6 unicast-routing
+int e0/2
+ no shut
+ ipv6 add fd00:3:0:33::1401/118
+ end
+
+!R3
+conf t
+ipv6 unicast-routing
+int e0/2
+ no shut
+ ipv6 add fd00:3:0:33::17ff/118
+ end
+ 
+Reserved Anycast Addresses - Last 128 bits
+80 - First Anycast
+FF - Last Anycast
+
+
+270 subnets - 512 -> /100
+fd00:4:231:0:aa::/90
+7, 1st, 1i
+fd00:0004:0231:0000:00aa:0000:0000:0000 / 100
+                             :0000
+							 :1000
+							 :2000
+							 :3000
+							 :4000
+Network - fd00:4:231:0:aa:0:3:0 /100
+First IP - fd00:4:231:0:aa:0:3:1/100
+Last IP - fd00:4:231:0:aa:0:3fff:ff7f/100
+First AnyCast - fd00:4:231:0:aa:0:3fff:ff80
+
+
+!R3,R4
+conf t
+int Tunnel34
+!ipv6 ospf 6 area 34
+ospfv3 6 ipv6 area 34
+end
+
+
+!R6 -> R4 v6 to v4 Tunneling
+conf t
+ipv6 unicast-routing
+router ospfv3 6
+ router-id 6.6.6.6
+ int tunnel46
+ no ip address
+ ipv6 address fd00:46::1/126
+ tunnel source lo6
+ tunnel destination 4.4.4.4
+ tunnel mode ipv6ip
+ ospfv3 6 ipv6 area 34
+ end
+ 
+!R4 -> R6 v6 to v4 Tunneling
+conf t
+ int tunnel46
+ no ip address
+ ipv6 address fd00:46::1/126
+ tunnel source lo4
+ tunnel destination 6.6.6.6
+ tunnel mode ipv6ip
+ ospfv3 6 ipv6 area 34
+ end
+ 
+ 
+!@R1
+conf t
+ router ospfv3 6
+  address-family ipv6
+   default-information originate always
+   
+   router bgp 1 
+   address-family ipv6 unicast
+   redistribute ospf 6 match internal external 1 external 2 include-connected
+   end
+   
+   
+   !@R4
+conf t
+ router ospfv3 6
+  address-family ipv6 unicast
+   redistribute eigrp 100 metric 40000 include-connected
+ router eigrp hayupLAB
+  address-family ipv6 unicast autonomous-system 100
+   topology base
+    no redistribute ospf 6 metric 10000 100 255 1 1500  include-connected
+	!
+	router eigrp 10
+	redistribute ospf 6 metric 10000 100 255 1 1500 include-connected
+	end
+
+
+EUI
+
+!P1
+conf t
+ int e0/0
+  no ipv6 add
+  ipv6 add fd00:11::/64 eui-64
+  end
+ show ipv6 int br
+ 
+SLAAC
+/64
+
+!C1
+conf t
+ int vlan 10
+ ipv6 add fd00:67::/64 EUI-64
+ end
+ 
+!P2
+conf t
+ int e1/0
+ no ipv6 add
+ ipv6 add autoconfig
+ end
+ 
+ 
+ !C2
+ conf t
+  ipv6 dhcp pool HRDEPT
+   address prefix fd00:6::/64
+   domain-name HRDEPT
+  int vlan 100
+   ipv6 add fd00:6::66/64
+   ipv6 dhcp server
+   ipv6 nd managed-config-flag
+   ipv6 nd other-config-flag
+   end
+   
+   
+   
+!C1
+conf t
+ int e1/0
+  no shut
+   switchport mode access
+   switchport access vlan 100
+   end
+
+!S1
+conf t
+ int e1/0
+ no shut
+ ipv6 enable
+ ipv6 add dhcp
+ end
+
+
+
+IGP - IS-IS
+NSAP (Network Service Access Point)
+net (Network Identity Title)
+ Area ID + System Id + Network Selector
+ 11.1111 . 0000.0000.0001 . 00
+ 
+ !PCore-A
+ conf t
+ router isis MPLS
+  router-id lo0
+  net 11.1111.0000.0000.0010.00
+  is-type level-1-2
+  passive-interface lo0
+  !
+  int lo0
+   ip router isis MPLS
+  int range e0/2, e1/1-3
+   ip router isis MPLS
+   isis network point-to-point
+   end
+   
+   
+   
+   
+!PCore-B
+ conf t
+ router isis MPLS
+  router-id lo0
+  net 22.2222.0000.0000.0020.00
+  is-type level-1-2
+  passive-interface lo0
+  !
+  int lo0
+   ip router isis MPLS
+  int range e0/2, e1/1-3
+   ip router isis MPLS
+   isis network point-to-point
+   end
+   
+   
+
+!@PE-Z
+conf t
+ router isis MPLS
+  router-id lo0
+  net 22.2222.0000.0000.0022.00
+  is-type level-1
+  passive-interface lo0
+  !
+ int lo0
+  ip router isis MPLS
+ int range e0/2,e1/0
+  ip router isis MPLS
+  isis network point-to-point
+  end
+  
+ !@PE-Y
+conf t
+ router isis MPLS
+  router-id lo0
+  net 22.2222.0000.0000.0021.00
+  is-type level-1
+  passive-interface lo0
+  !
+ int lo0
+  ip router isis MPLS
+ int e0/1
+  ip router isis MPLS
+  isis network point-to-point
+  end
+  
+ !@PS2
+conf t
+ int lo0
+  ip add 172.16.2.2 255.255.255.255
+ ip routing
+ router isis MPLS
+  router-id lo0
+  net 22.2222.0000.0000.0023.00
+  is-type level-1
+  passive-interface lo0
+  !
+ int lo0
+  ip router isis MPLS
+ int e1/0
+  ip router isis MPLS
+  isis network point-to-point
+ int range vlan 69,vlan 70,vlan 75,vlan 80
+  ip router isis MPLS
+  end
+  
+  
+!PE-A and Z
+conf t
+ router isis MPLS
+  is-type level-1-2
+  end
+  
+!PE-A
+conf t
+ router bgp 65000
+  address-family ipv4 vrf BPI
+   neighbor 10.1.1.1 as-override
+   end
+   
+   
+!PE-Z
+conf t
+ router bgp 65000
+  address-family ipv4 vrf BPI
+   neighbor 10.1.1.5 as-override
+   end
+   
+   
+Configure BPO Client
+
+!@BPO-A
+conf t
+ router ospf 1
+ network 192.168.1.1 0.0.0.0 area 0
+ end
+ 
+!PE-B
+conf t
+ router ospf 1 vrf BPO
+  network 10.1.1.0 0.0.0.3 area 0
+  redistribute bgp 65000 subnets
+  !
+ router bgp 65000
+  address-family ipv4 vrf BPO
+   redistribute ospf 1
+ !
+ router isis MPLS
+  is-type level-1-2
+  end
+  
+  
+ !@BPO-B
+conf t
+ router ospf 1
+ network 192.168.1.2 0.0.0.0 area 0
+ end
+ 
+!PE-Y
+conf t
+ router ospf 1 vrf BPO
+  network 10.1.1.4 0.0.0.3 area 0
+  redistribute bgp 65000 subnets
+  !
+ router bgp 65000
+  address-family ipv4 vrf BPO
+   redistribute ospf 1
+ !
+ router isis MPLS
+  is-type level-1-2
+  end
+  
+  
+S2Site VPN
+
+IKE Phase 1
+Auth: PSK/CERTIFICATE
+- Cipher Suites
+ - AES 256
+ - SHA512/256
+ - DH14
+ ------------ show crypto ike sa
+ 
+IKE Phase 2
+- IPSec Suite
+ - Authentication Header / Encapsulation Security Payload
+ - ESP-AES256-CBC/GCM
+ - ESP-SHA256-HMAC
+ - DH14
+----------------------- IPSEC SA
+
+
+
+!PC-PH
+sudo su
+ifconfig eth0 192.168.69.1 netmask 255.255.255.0 up
+
+!PC-JP
+sudo su
+ifconfig eth0 192.168.69.2 netmask 255.255.255.0 up
