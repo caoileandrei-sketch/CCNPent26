@@ -1,0 +1,363 @@
+DMVPN
+- Multicast Traffic, for site to site
+- No Tunnels. NHRP is used
+
+__HUB
+SPOKE
+
+Phase 1
+IkeV2
+1. Proposal (Algorithm)
+2. Policy (Proposals)
+3. Keyring (PSK)
+4. IKEV2 PROFILE ()
+
+!@E1,E2
+conf t
+ crypto ikev2 proposal PROP1
+  encr aes-cbc-256
+  integrity sha256
+  group 14
+ crypto ikev2 proposal PROP2
+  encr aes-gcm-256
+  prf sha256
+  group 14
+ !
+ crypto ikev2 policy IKEV2-POL1
+  proposal PROP1
+  proposal PROP2
+ !
+ crypto ikev2 keyring KEY1
+  peer DMVPN-EDGES
+   address 0.0.0.0 0.0.0.0
+   pre-shared-key keykeymo
+ !
+ crypto ikev2 profile IKEV2-PROF1
+  match identity remote address 0.0.0.0 0.0.0.0
+  authentication remote pre-share
+  authentication local pre-share
+  keyring local KEY1
+  lifetime 86400
+  end
+
+
+
+=====
+
+!@E3,E4 and E5
+conf t
+ crypto ikev2 proposal PROP1
+  encr aes-cbc-256
+  integrity sha256
+  group 14
+ crypto ikev2 proposal PROP2
+  encr aes-gcm-256
+  prf sha256
+  group 14
+ !
+ crypto ikev2 policy IKEV2-POL1
+  proposal PROP1
+  proposal PROP2
+ !
+ crypto ikev2 keyring KEY1
+  peer E1
+   address 1.10.1.10 255.255.255.255
+   pre-shared-key keykeymo
+  peer E2
+   address 2.20.2.20 255.255.255.255
+   pre-shared-key keykeymo
+  peer E3
+   address 3.30.3.30 255.255.255.255
+   pre-shared-key keykeymo
+  peer E4
+   address 4.40.4.40 255.255.255.255
+   pre-shared-key keykeymo
+  peer E5
+   address 5.50.5.30 255.255.255.255
+   pre-shared-key keykeymo
+ !
+ crypto ikev2 profile IKEV2-PROF1
+  match identity remote address 1.10.1.10 255.255.255.255
+  match identity remote address 2.20.2.20 255.255.255.255
+  match identity remote address 3.30.3.30 255.255.255.255
+  match identity remote address 4.40.4.40 255.255.255.255
+  match identity remote address 5.50.5.50 255.255.255.255
+  authentication remote pre-share
+  authentication local pre-share
+  keyring local KEY1
+  lifetime 86400
+  end
+  
+  
+### PHASE 2
+1. Transform Set (Algorithms)
+2. IPSec Profile
+3. Tunnel (NHRP - GRE Multipoint)
+
+
+!@E1,E2,E3,E4,E5
+conf t
+ crypto ipsec transform-set TS1 esp-aes 256 esp-sha256-hmac
+  mode tunnel
+ crypto ipsec transform-set TS2 esp-gcm 256
+  mode tunnel
+ !
+ crypto ipsec profile IPSEC-PROF1
+  set transform-set TS1 TS2
+  set ikev2-profile IKEV2-PROF1
+  set pfs group14
+  end
+
+
+!@E1
+conf t
+ int tunnel0
+  ip add 172.16.1.254 255.255.255.0
+  tunnel mode gre multipoint
+  tunnel source e0/1
+  tunnel protection ipsec profile IPSEC-PROF1
+  ip nhrp network-id 12345
+  ip nhrp authentication C1sc0123
+  ip nhrp map multicast dynamic
+  ip nhrp redirect
+ !
+ no ip access-list extended NAT
+ ip access-list extended NAT
+  deny ip host 10.1.1.1 host 10.2.2.1
+  deny ip host 10.1.1.1 192.168.3.0 0.0.0.255
+  deny ip host 10.1.1.1 192.168.4.0 0.0.0.255
+  deny ip host 10.1.1.1 192.168.5.0 0.0.0.255
+  permit ip 10.1.1.0 0.0.0.3 any
+  end
+
+
+
+!@E2
+conf t
+ int tunnel0
+  ip add 172.16.1.253 255.255.255.0
+  tunnel mode gre multipoint
+  tunnel source e0/1
+  tunnel protection ipsec profile IPSEC-PROF1
+  ip nhrp network-id 12345
+  ip nhrp authentication C1sc0123
+  ip nhrp map multicast dynamic
+  ip nhrp redirect
+ !
+ no ip access-list extended NAT
+ ip access-list extended NAT
+  deny ip host 10.2.2.1 host 10.1.1.1
+  deny ip host 10.2.2.1 192.168.3.0 0.0.0.255
+  deny ip host 10.2.2.1 192.168.4.0 0.0.0.255
+  deny ip host 10.2.2.1 192.168.5.0 0.0.0.255
+  permit ip 10.2.2.0 0.0.0.3 any
+  end
+
+
+
+!@E3
+conf t
+ int tunnel0
+  ip add 172.16.1.3 255.255.255.0
+  tunnel mode gre multipoint
+  tunnel source e0/1
+  tunnel protection ipsec profile IPSEC-PROF1
+  ip nhrp network-id 12345
+  ip nhrp authentication C1sc0123
+  ip nhrp map 172.16.1.254 1.10.1.10
+  ip nhrp map 172.16.1.253 2.20.2.20
+  ip nhrp map multicast 1.10.1.10
+  ip nhrp map multicast 2.20.2.20
+  ip nhrp nhs 172.16.1.254
+  ip nhrp nhs 172.16.1.253
+  ip nhrp shortcut
+!
+ no ip access-list extended NAT
+ ip access-list extended NAT
+  deny ip host 192.168.3.101 host 10.1.1.1
+  deny ip host 192.168.3.101 host 10.2.2.1
+  deny ip host 192.168.3.101 192.168.4.0 0.0.0.255
+  deny ip host 192.168.3.101 192.168.5.0 0.0.0.255
+  permit ip 192.168.3.0 0.0.0.255 any
+  end
+~~~
+
+<br>
+
+~~~
+!@E4
+conf t
+ int tunnel0
+  ip add 172.16.1.4 255.255.255.0
+  tunnel mode gre multipoint
+  tunnel source e0/1
+  tunnel protection ipsec profile IPSEC-PROF1
+  ip nhrp network-id 12345
+  ip nhrp authentication C1sc0123
+  ip nhrp map 172.16.1.254 1.10.1.10
+  ip nhrp map 172.16.1.253 2.20.2.20
+  ip nhrp map multicast 1.10.1.10
+  ip nhrp map multicast 2.20.2.20
+  ip nhrp nhs 172.16.1.254
+  ip nhrp nhs 172.16.1.253
+  ip nhrp shortcut
+ !
+ no ip access-list extended NAT
+ ip access-list extended NAT
+  deny ip host 192.168.4.101 host 10.1.1.1
+  deny ip host 192.168.4.101 host 10.2.2.1
+  deny ip host 192.168.4.101 192.168.3.0 0.0.0.255
+  deny ip host 192.168.4.101 192.168.5.0 0.0.0.255
+  permit ip 192.168.4.0 0.0.0.255 any
+  end
+~~~
+
+<br>
+
+~~~
+!@E5
+conf t
+ int tunnel0
+  ip add 172.16.1.5 255.255.255.0
+  tunnel mode gre multipoint
+  tunnel source e0/1
+  tunnel protection ipsec profile IPSEC-PROF1
+  ip nhrp network-id 12345
+  ip nhrp authentication C1sc0123
+  ip nhrp map 172.16.1.254 1.10.1.10
+  ip nhrp map 172.16.1.253 2.20.2.20
+  ip nhrp map multicast 1.10.1.10
+  ip nhrp map multicast 2.20.2.20
+  ip nhrp nhs 172.16.1.254
+  ip nhrp nhs 172.16.1.253
+  ip nhrp shortcut
+ !
+ no ip access-list extended NAT
+ ip access-list extended NAT
+  deny ip host 192.168.5.101 host 10.1.1.1
+  deny ip host 192.168.5.101 host 10.2.2.1
+  deny ip host 192.168.5.101 192.168.3.0 0.0.0.255
+  deny ip host 192.168.5.101 192.168.4.0 0.0.0.255
+  permit ip 192.168.5.0 0.0.0.255 any
+  end
+
+
+
+!E1
+conf t
+ router bgp 12345
+ no neighbor 1.10.1.1 remote-as 1
+ neighbor 1.10.1.1 remote-as 12
+ end
+ 
+!E2
+conf t
+ router bgp 12345
+ no neighbor 2.20.2.2 remote-as 2
+ neighbor 2.20.2.2 remote-as 12
+ end
+ 
+!E3
+conf t
+ router bgp 12345
+ no neighbor 3.30.3.1 remote-as 1
+ neighbor 3.30.3.1 remote-as 12
+ end
+ 
+!E5
+conf t
+ router bgp 12345
+ no neighbor 5.50.5.2 remote-as 2
+ neighbor 5.50.5.2 remote-as 12
+ end
+ 
+
+Troubleshooting:
+ 
+crypto ikev2 proposal PROP2 
+ prf sha256
+ group 14
+ 
+crypto ikev2 proposal PROP2 
+ encryption aes-cbc-256
+ prf sha256
+ group 14
+ 
+ 
+
+
+##### EIGRP Split Horizon
+
+!@E1, E2
+conf t
+ int tunnel0
+  no ip next-hop-self eigrp 100
+  no ip split-horizon eigrp 100
+  end
+ 
+ 
+ 
+ !All Edges
+ conf t
+  int e3/0
+   no shut
+   end
+
+
+!IAAC
+conf t
+ int range e0/0-3,e1/0-3,e2/0-3,e3/0-3
+ no shut
+ end
+ 
+ !ALL Edges
+ conf t
+  int e3/0
+  no shut
+  end
+  
+  
+PW Bank
+BE476FF50DC82661 -
+D126A496CF76A1F5 - 
+98A893E666E80A7F - 
+0E7C830D59537F82 - 
+14F5072177573E0E
+
+
+crypto pki enroll CCNPTRUST
+sh crypto pki trustpoi status
+
+
+!All Edge
+conf t
+ crypto ikev2 profile IKEV2-PROF1
+  match identity remote address 0.0.0.0 
+  no authentication remote pre-share
+  no authentication local pre-share
+  authentication remote rsa-sig
+  authentication local rsa-sig
+  pki trustpoint CCNPTRUST
+  keyring local KEY1
+  end
+clear crypto ikev2 sa fast
+show crypto ikev2 sa
+
+
+#### AAA RADIUS / TACACS
+
+!E1
+conf t
+ username admin priv 15 secret pass
+ aaa new-mode1
+ radius server WINRAD
+  address ipv4 10.16.255.5 auth-port 1812 acct-port 1813
+  key keykeymo
+ aaa group server radius RADGROUP
+  server name WINRAD
+ !
+ aaa authentication login default group RADGROUP local
+ aaa authorization exec default group RADGROUP local
+ line vty 0 14
+  login authentication default
+  end
